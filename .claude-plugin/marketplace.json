@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "dataset-detective-marketplace",
+  "owner": {
+    "name": "Himanshu Tripathi"
+  },
+  "metadata": {
+    "description": "Install Dataset Detective (/datadiff) directly from GitHub.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "dataset-detective",
+      "source": "./",
+      "description": "Hardboiled forensic dataset auditor for sneaky edits, label flips, unit shifts, sentinel injections, and CI dataset manifests (/datadiff)."
+    }
+  ]
+}

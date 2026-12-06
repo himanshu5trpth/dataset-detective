@@ -1,0 +1,21 @@
+{
+  "name": "dataset-detective",
+  "version": "0.1.0",
+  "description": "Hardboiled forensic dataset auditor exposing sneaky edits between dataset versions: key alignment, label-flip transition matrices, sentinel injections, PSI, exact KS D, JSD, unit-scale hints, subgroup shifts, and CI manifests (/datadiff).",
+  "author": {
+    "name": "Himanshu Tripathi"
+  },
+  "repository": "https://github.com/himanshu5trpth/dataset-detective",
+  "license": "MIT",
+  "keywords": [
+    "dataset-diff",
+    "data-drift",
+    "label-audit",
+    "forensic-data",
+    "mlops",
+    "psi",
+    "kolmogorov-smirnov",
+    "ai-agent-skill",
+    "datadiff"
+  ]
+}

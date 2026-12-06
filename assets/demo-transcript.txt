@@ -1,0 +1,71 @@
+$ datadiff --version
+Dataset Detective (datadiff) 0.1.0
+
+$ datadiff compare examples/identical_reordered/cohort_before.csv examples/identical_reordered/cohort_after.csv --key sample_id --label-col label --quiet
+[PASS] REORDERED_ONLY — Clean Alibi | rows=40->40 flips=0 max_psi=0.0000 max_ks=0.0000
+
+$ datadiff demo
+=== Dataset Detective v0.1.0 — Dataset Autopsy & Change Manifest ===
+Before:  examples\silent-v2\cohort_before.csv
+After:   examples\silent-v2\cohort_after.csv
+Verdict: [WARNING] Sneaky Edits Detected (Advisory)
+Note:    No CI gate failed (or none armed), yet silent edits, label flips, or scale shifts showed up under the blacklight.
+Mode:    redact=ON | backend=stdlib
+
+Fingerprints & Schema:
+  Before: 120 rows x 7 cols | raw=770967d989e4 schema=f3969983789c
+  After:  110 rows x 7 cols | raw=d2f44aab9d46 schema=f3969983789c
+
+Key Alignment:
+  Status: MUTATED | key=sample_id | matched=110 | added=0 | removed=10 (8.33%)
+  Reordered rows: 108 | Mutated rows: 110 | Mutated cells: 150 (atol=1e-09, rtol=1e-06)
+
+Label Audit (label): [FAIL] 20 flip(s) out of 110 matched rows (18.18%)
+  borderline: kept=28, flipped -> negative=4
+  negative: kept=37, flipped -> positive=11
+  positive: kept=25, flipped -> negative=5
+  Class prior deltas: borderline: -3.71pp, negative: -2.35pp, positive: +6.06pp
+
+Numeric Drift (PSI & exact 2-sample KS D):
+  [PASS] age: PSI=0.0042, KS_D=0.0129, median 53->53, mean 52.25->52.25
+  [FAIL] biomarker_glucose: PSI=8.2831, KS_D=1.0000, median 109.9->6.099, mean 109.5->6.087 | HINT: ~18x scale shift (e.g., mg/dL -> mmol/L)
+  [PASS] creatinine: PSI=0.0184, KS_D=0.0417, median 1.295->1.32, mean 1.235->1.251
+
+Categorical Drift (Jensen-Shannon & PSI):
+  [PASS] site: JSD=0.0031, PSI=0.0174
+  [PASS] smoking_status: JSD=0.0000, PSI=0.0000
+  [PASS] label: JSD=0.0034, PSI=0.0187
+
+Missingness & Sentinel Injections:
+  creatinine: 0 (0.00%) -> 12 (10.91%) [+10.91pp] | new sentinels: "", -999, NA, NaN, null
+  smoking_status: 0 (0.00%) -> 8 (7.27%) [+7.27pp] | new sentinels: "", NA, NaN, null
+
+Subgroup Representation (site): [WARNING] max_delta=6.06pp
+  MetroLab: 40 (33.3%) -> 40 (36.4%) [+3.03pp, dropped=0]
+  NorthClinic: 40 (33.3%) -> 40 (36.4%) [+3.03pp, dropped=0]
+  RuralHub: 40 (33.3%) -> 30 (27.3%) [-6.06pp, dropped=10]
+
+Redacted Sample Cell Diffs (showing 8 of 150 mutated cells):
+  [KEY:sha=c5e0e70cb9] .biomarker_glucose: [REDACTED:num:len=4:sha=64f5147f] -> [REDACTED:num:len=5:sha=f660e68a]
+  [KEY:sha=c5e0e70cb9] .label: [REDACTED:str:len=8:sha=09f04951] -> [REDACTED:str:len=8:sha=afa6e9ab]
+  [KEY:sha=c842f8af9e] .biomarker_glucose: [REDACTED:num:len=4:sha=22df107e] -> [REDACTED:num:len=5:sha=f5d45d00]
+  [KEY:sha=c842f8af9e] .label: [REDACTED:str:len=8:sha=09f04951] -> [REDACTED:str:len=8:sha=afa6e9ab]
+  [KEY:sha=f598aee2ed] .biomarker_glucose: [REDACTED:num:len=5:sha=463567e0] -> [REDACTED:num:len=5:sha=a222e2e9]
+  [KEY:sha=f598aee2ed] .label: [REDACTED:str:len=8:sha=afa6e9ab] -> [REDACTED:str:len=8:sha=09f04951]
+  [KEY:sha=db3ea858db] .biomarker_glucose: [REDACTED:num:len=5:sha=d8fe7d37] -> [REDACTED:num:len=5:sha=931912c6]
+  [KEY:sha=db3ea858db] .label: [REDACTED:str:len=10:sha=d9c69721] -> [REDACTED:str:len=8:sha=09f04951]
+
+CI Gates:
+  [PASS] key_integrity: Primary/composite keys are unique and non-null in both files.
+  [NOT_RUN] max_psi: No --max-psi CI threshold configured.
+  [NOT_RUN] max_label_flips: No --max-label-flips CI threshold configured.
+  [NOT_RUN] max_row_drop_pct: No --max-row-drop-pct CI threshold configured.
+
+Descriptive Findings & Testable Hypotheses:
+  - Observed 20 label transition(s) (18.18% of matched rows) in 'label'. Hypothesis to test: audit annotation guideline updates, re-labeling commits, or class-mapping scripts before comparing downstream evaluation metrics.
+  - Observed a scale divergence on numeric column 'biomarker_glucose' (KS D=1.000, PSI=8.283, ~18x scale shift (e.g., mg/dL -> mmol/L)). Hypothesis to test: verify whether an ETL unit conversion occurred between versions and normalize units before training or inference.
+  - Observed missingness/sentinel shifts in creatinine (0.0%->10.9%), smoking_status (0.0%->7.3%). Hypothesis to test: inspect upstream null serialization ('', NA, null, -999, NaN) to ensure imputation handles new sentinel tokens.
+  - Observed subgroup count reductions in 'site': RuralHub (-10). Hypothesis to test: verify whether sampling filters or site ingestion outages excluded these records.
+
+$ datadiff compare examples/silent-v2/cohort_before.csv examples/silent-v2/cohort_after.csv --key sample_id --label-col label --group-col site --format html --output autopsy.html
+Wrote report to autopsy.html

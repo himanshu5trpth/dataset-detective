@@ -1,0 +1,11 @@
+{
+  "key": "sample_id",
+  "label_col": "label",
+  "group_col": "site",
+  "atol": 1e-9,
+  "rtol": 1e-6,
+  "max_psi": 0.25,
+  "max_label_flips": 0,
+  "max_row_drop_pct": 5.0,
+  "format": "terminal"
+}

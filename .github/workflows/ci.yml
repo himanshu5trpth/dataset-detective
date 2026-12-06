@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Smoke test CLI and bundled fixtures
+        run: |
+          python dataset-detective/scripts/datadiff.py --version
+          python dataset-detective/scripts/datadiff.py doctor
+          python dataset-detective/scripts/datadiff.py demo --format json > /tmp/demo.json
+          python dataset-detective/scripts/datadiff.py compare examples/identical_reordered/cohort_before.csv examples/identical_reordered/cohort_after.csv --key sample_id --label-col label --max-psi 0.1 --max-label-flips 0 --max-row-drop-pct 0.0
+          python dataset-detective/scripts/datadiff.py compare examples/silent-v2/cohort_before.csv examples/silent-v2/cohort_after.csv --key sample_id --label-col label --group-col site --format html --output /tmp/autopsy.html

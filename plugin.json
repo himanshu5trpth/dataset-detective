@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "dataset-detective",
+  "displayName": "Dataset Detective",
+  "version": "0.1.0",
+  "description": "Hardboiled forensic dataset auditor exposing sneaky edits between dataset versions: key alignment (REORDERED_ONLY vs mutations), label-flip transition matrices, sentinel injections, PSI, exact two-sample KS D, JSD, unit-scale hints, subgroup drops, and lockable CI manifests (/datadiff).",
+  "author": {
+    "name": "Himanshu Tripathi"
+  },
+  "homepage": "https://github.com/himanshu5trpth/dataset-detective",
+  "repository": "https://github.com/himanshu5trpth/dataset-detective",
+  "license": "MIT",
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "Run /datadiff on cohort_before.csv vs cohort_after.csv using --key sample_id --label-col label",
+    "Audit this dataset update for label flips, unit shifts, sentinel injections, and subgroup drops",
+    "Verify this dataset against .datadiff.manifest.json and export an offline HTML autopsy"
+  ]
+}
