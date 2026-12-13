@@ -10,7 +10,7 @@
 
 </div>
 
-Dataset Detective (`datadiff` in the terminal, `/datadiff` in slash-command hosts) compares two versions of a tabular dataset (`CSV`, `TSV`, `JSONL`, or optional `Parquet`) by primary or composite key. It separates harmless row shuffling (`REORDERED_ONLY`) from genuine row drops, cell edits, label flips, silent sentinel injections (`""`, `NA`, `null`, `-999`, `NaN`), unit-scale shifts, and subgroup representation drops, while keeping sensitive cell values redacted by default.
+Dataset Detective (`datadiff` in the terminal, `/datadiff` in slash-command hosts) compares two versions of a tabular dataset (`CSV`, `TSV`, `JSONL`, or optional Parquet, Excel, Feather, and Arrow IPC) by primary or composite key. It separates harmless row shuffling (`REORDERED_ONLY`) from genuine row drops, cell edits, label flips, silent sentinel injections (`""`, `NA`, `null`, `-999`, `NaN`), unit-scale shifts, and subgroup representation drops, while keeping sensitive cell values redacted by default.
 
 ## Why it matters and who benefits
 
@@ -40,7 +40,7 @@ A raw SHA-256 hash fails on any row reorder, so teams either skip data checks or
 | ChatGPT / Codex | `skills/dataset-detective/SKILL.md` with `plugin.json` | Mention `Dataset Detective` or `$datadiff` with file paths |
 | GitHub / CLI | `dataset-detective/SKILL.md` with runtime, launchers, and tests | Run `datadiff --help` or `python dataset-detective/scripts/datadiff.py --help` |
 
-The core runtime requires Python 3.10 or newer and zero third-party packages. Optional `pyarrow`, `pandas`, and `datacompy` adapters activate automatically when installed for `.parquet` reads or cross-checks.
+The core runtime requires Python 3.10 or newer and zero third-party packages. Optional readers and cross-checks activate when their respective libraries are installed.
 
 ## Install from GitHub or direct download
 
@@ -86,11 +86,19 @@ datadiff fingerprint examples/silent-v2/cohort_before.csv --key sample_id --mani
 datadiff verify-manifest examples/silent-v2/cohort_before.csv .datadiff.manifest.json
 ```
 
+## Optional file formats
+
+- **Excel (`.xlsx`)** — install with `python -m pip install openpyxl`. The first worksheet supplies the table, with unique, non-empty column names in the first row. Rows with no readable cell values are skipped. Formula cells contribute the value cached by Excel, or a missing value if there is no cache. The reader leaves recalculation to Excel.
+- **Feather (`.feather`) and Arrow IPC (`.arrow`)** — install with `python -m pip install pyarrow`. Feather is read as a table. Arrow IPC accepts both file and stream encodings. Use flat tables with unique, non-empty column names.
+- **Parquet (`.parquet`)** — the existing optional `pyarrow` and `pandas` paths remain available. The `pandas` and `datacompy` cross-check also remains optional.
+
+The readers preserve native cell values and use the same comparison rules as other formats. Store leading-zero IDs as text. If exports use distinct date spellings or encode a null as an empty CSV field, the existing comparison rules may report a difference.
+
 ## Detailed workflow
 
 ![Full component architecture of Dataset Detective](assets/architecture.png)
 
-1. **Load, fingerprint, and validate keys (`io_fingerprint.py`).** Reads `CSV`, `TSV`, or `JSONL` using the Python standard library (or `.parquet` via optional `pyarrow` / `pandas`), computes raw file SHA-256 and normalized schema SHA-256 digests, infers column types, and rejects missing, null (`NULL_KEY`), or duplicate (`DUPLICATE_KEY`) keys before alignment.
+1. **Load, fingerprint, and validate keys (`io_fingerprint.py`).** Reads CSV, TSV, and JSONL with the standard library or loads an optional format with the corresponding reader, computes raw file SHA-256 and normalized schema SHA-256 digests, infers column types, and rejects missing, null (`NULL_KEY`), or duplicate (`DUPLICATE_KEY`) keys before alignment.
 2. **Align rows by primary or composite key (`key_aligner.py`).** Joins `before` and `after` on `--key` under `--atol` and `--rtol` numeric tolerances. Pure row or column permutations with zero cell changes and zero drops receive `REORDERED_ONLY` (`PASS`). Sensitive sample cell diffs and key values stay hashed (`[REDACTED:...]`) by default unless you pass `--no-redact`.
 3. **Audit label flips, missingness, and drift (`label_auditor.py`, `drift_metrics.py`).** Builds the full `before -> after` label-flip transition matrix and class-prior deltas on `--label-col`, counts newly injected sentinels (`""`, `NA`, `null`, `-999`, `NaN`), computes quantile `PSI`, exact two-sample `KS D`, categorical Jensen-Shannon divergence (`JSD`), mean/median/IQR/min/max shifts, multiplicative unit-scale hints (`~10x`, `~100x`, `~18x`), and subgroup shifts on `--group-col`. Every finding states empirical changes and testable hypotheses without asserting causal model-performance claims.
 4. **Enforce manifests, CI gates, and export reports (`manifest.py`, `reporters.py`).** Evaluates `--max-psi`, `--max-label-flips`, and `--max-row-drop-pct` gates using canonical statuses (`PASS`, `FAIL`, `WARNING`, `NOT_RUN`, `UNKNOWN`), verifies locked `.datadiff.manifest.json` files, and renders terminal text, JSON, Markdown, or a single-file offline dark-mode HTML **Dataset Autopsy & Change Manifest**.

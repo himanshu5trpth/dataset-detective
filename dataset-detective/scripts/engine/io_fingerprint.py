@@ -1,4 +1,4 @@
-"""Dataset loading (CSV, TSV, JSONL, optional Parquet), hashing, and key validation."""
+"""Dataset loading, optional format readers, hashing, and key validation."""
 
 from __future__ import annotations
 
@@ -19,9 +19,9 @@ from .models import (
 
 
 def detect_optional_backends() -> dict[str, bool]:
-    """Check whether optional pandas, pyarrow, or datacompy libraries are importable."""
+    """Check whether optional reader and comparison libraries are importable."""
     out: dict[str, bool] = {}
-    for mod in ("pandas", "pyarrow", "datacompy"):
+    for mod in ("pandas", "pyarrow", "datacompy", "openpyxl"):
         try:
             out[mod] = importlib.util.find_spec(mod) is not None
         except Exception:
@@ -63,10 +63,11 @@ def _detect_format(path: Path) -> str:
         return "tsv"
     if ext in {".jsonl", ".ndjson"}:
         return "jsonl"
-    if ext == ".parquet":
-        return "parquet"
+    if ext in {".parquet", ".xlsx", ".feather", ".arrow"}:
+        return ext[1:]
     raise ValueError(
-        f"Unsupported file format '{ext}' for '{path}'. Supported formats: .csv, .tsv, .jsonl, .parquet."
+        f"Unsupported file format '{ext}' for '{path}'. "
+        "Supported formats: .csv, .tsv, .jsonl, .parquet, .xlsx, .feather, .arrow."
     )
 
 
@@ -125,6 +126,74 @@ def _load_parquet(path: Path) -> tuple[list[str], list[dict[str, Any]], str]:
         f"Cannot read Parquet file '{path}' because neither 'pyarrow' nor 'pandas' is installed. "
         "Install one of them or export to CSV/TSV/JSONL."
     )
+
+
+def _validate_column_names(columns: list[str], path: Path) -> None:
+    if any(not name.strip() for name in columns):
+        raise ValueError(f"Dataset '{path}' contains an empty column header.")
+    if len(set(columns)) != len(columns):
+        raise ValueError(f"Dataset '{path}' contains duplicate column headers.")
+
+
+def _load_xlsx(path: Path) -> tuple[list[str], list[dict[str, Any]]]:
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:
+        raise RuntimeError(
+            f"Cannot read Excel file '{path}' without openpyxl. Install it with 'pip install openpyxl' "
+            "or export to CSV/TSV/JSONL."
+        ) from exc
+
+    workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)
+    try:
+        if not workbook.worksheets:
+            raise ValueError(f"Excel file '{path}' has no worksheet.")
+        sheet = workbook.worksheets[0]
+        sheet.reset_dimensions()
+        values = sheet.iter_rows(values_only=True)
+        header = list(next(values, ()))
+        # Ignore trailing cells with formatting but without a header value.
+        while header and header[-1] is None:
+            header.pop()
+        columns = [str(value) if value is not None else "" for value in header]
+        _validate_column_names(columns, path)
+
+        rows = []
+        for row_no, row in enumerate(values, start=2):
+            if all(value is None for value in row):
+                continue
+            if any(value is not None for value in row[len(columns):]):
+                raise ValueError(f"Excel file '{path}' has data without a column header on row {row_no}.")
+            rows.append({col: row[i] if i < len(row) else None for i, col in enumerate(columns)})
+        return columns, rows
+    finally:
+        workbook.close()
+
+
+def _load_arrow(path: Path, fmt: str) -> tuple[list[str], list[dict[str, Any]]]:
+    try:
+        import pyarrow as pa
+    except ImportError as exc:
+        raise RuntimeError(
+            f"Cannot read {fmt} file '{path}' without pyarrow. Install it with 'pip install pyarrow' "
+            "or export to CSV/TSV/JSONL."
+        ) from exc
+
+    if fmt == "feather":
+        from pyarrow import feather
+
+        table = feather.read_table(path)
+    else:
+        with path.open("rb") as source:
+            try:
+                reader = pa.ipc.open_file(source)
+            except pa.ArrowInvalid:
+                source.seek(0)
+                reader = pa.ipc.open_stream(source)
+            table = reader.read_all()
+    columns = list(table.column_names)
+    _validate_column_names(columns, path)
+    return columns, table.to_pylist()
 
 
 def infer_column_types(columns: list[str], rows: list[dict[str, Any]]) -> dict[str, str]:
@@ -251,6 +320,12 @@ def load_and_fingerprint(
         columns, rows = _load_delimited(path, "\t")
     elif fmt == "jsonl":
         columns, rows = _load_jsonl(path)
+    elif fmt == "xlsx":
+        columns, rows = _load_xlsx(path)
+        backend = "openpyxl"
+    elif fmt in {"feather", "arrow"}:
+        columns, rows = _load_arrow(path, fmt)
+        backend = "pyarrow"
     else:
         columns, rows, backend = _load_parquet(path)
 
