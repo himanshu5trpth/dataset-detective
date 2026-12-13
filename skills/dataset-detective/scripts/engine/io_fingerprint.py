@@ -6,6 +6,7 @@ import csv
 import hashlib
 import importlib.util
 import json
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -144,8 +145,11 @@ def _load_xlsx(path: Path) -> tuple[list[str], list[dict[str, Any]]]:
             "or export to CSV/TSV/JSONL."
         ) from exc
 
-    workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)
-    try:
+    # Own the file handle even if an exception keeps the row iterator alive.
+    with (
+        path.open("rb") as source,
+        closing(load_workbook(source, read_only=True, data_only=True, keep_links=False)) as workbook,
+    ):
         if not workbook.worksheets:
             raise ValueError(f"Excel file '{path}' has no worksheet.")
         sheet = workbook.worksheets[0]
@@ -166,8 +170,6 @@ def _load_xlsx(path: Path) -> tuple[list[str], list[dict[str, Any]]]:
                 raise ValueError(f"Excel file '{path}' has data without a column header on row {row_no}.")
             rows.append({col: row[i] if i < len(row) else None for i, col in enumerate(columns)})
         return columns, rows
-    finally:
-        workbook.close()
 
 
 def _load_arrow(path: Path, fmt: str) -> tuple[list[str], list[dict[str, Any]]]:

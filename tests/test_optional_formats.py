@@ -135,6 +135,34 @@ class OptionalFormatTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     load_and_fingerprint(path)
 
+    @unittest.skipUnless(HAS_OPENPYXL, "requires optional openpyxl")
+    def test_xlsx_file_is_released_when_header_error_is_retained(self) -> None:
+        from openpyxl import Workbook
+
+        path = self.scratch / "duplicate-headers.xlsx"
+        workbook = Workbook()
+        try:
+            workbook.active.append(["order_id", "order_id"])
+            workbook.active.append(["0007", "0010"])
+            workbook.save(path)
+        finally:
+            workbook.close()
+
+        try:
+            load_and_fingerprint(path)
+        except ValueError as exc:
+            error = exc
+        else:
+            self.fail("expected a duplicate column error")
+
+        try:
+            self.assertIn("duplicate column", str(error))
+            self.assertIsNotNone(error.__traceback__)
+            renamed = path.rename(self.scratch / "correctable.xlsx")
+            self.assertTrue(renamed.is_file())
+        finally:
+            del error
+
     @unittest.skipUnless(HAS_PYARROW, "requires optional pyarrow")
     def test_feather_and_both_arrow_ipc_encodings_match_csv(self) -> None:
         for extension, stream in (("feather", False), ("arrow", False), ("arrow", True)):
