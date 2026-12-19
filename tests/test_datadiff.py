@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from xml.etree import ElementTree
 from pathlib import Path
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -96,6 +97,28 @@ class DatasetDetectiveTests(unittest.TestCase):
         joined_hyp = " ".join(report.hypotheses).lower()
         self.assertNotIn("caused model", joined_hyp)
         self.assertIn("hypothesis to test", joined_hyp)
+
+    def test_junit_reports_gate_failures_without_cell_values(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            before, after = Path(tmp) / "before.csv", Path(tmp) / "after.csv"
+            _write_csv(before, ["id", "label"], [["private-id", "private-before"]])
+            _write_csv(after, ["id", "label"], [["private-id", "private-after"]])
+            result = subprocess.run(
+                [sys.executable, str(CLI_PATH), "compare", str(before), str(after), "--key", "id",
+                 "--label-col", "label", "--max-label-flips", "0", "--format", "junit", "--no-redact"],
+                capture_output=True, text=True,
+            )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        suite = ElementTree.fromstring(result.stdout)
+        self.assertEqual(suite.tag, "testsuite")
+        self.assertEqual((suite.get("tests"), suite.get("failures"), suite.get("skipped")), ("4", "1", "2"))
+        cases = {case.get("name"): case for case in suite.findall("testcase")}
+        self.assertEqual(set(cases), {"key_integrity", "max_psi", "max_label_flips", "max_row_drop_pct"})
+        self.assertEqual(list(cases["key_integrity"]), [])
+        self.assertIn("Observed 1 label flip(s) vs gate <= 0.", cases["max_label_flips"].findtext("failure", ""))
+        self.assertIsNotNone(cases["max_psi"].find("skipped"))
+        self.assertNotIn("private-", result.stdout)
+        self.assertNotIn(str(before), result.stdout)
 
     def test_ci_gates_fail_on_silent_v2(self) -> None:
         report = run_autopsy(
