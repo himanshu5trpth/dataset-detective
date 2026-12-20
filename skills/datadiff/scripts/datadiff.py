@@ -27,6 +27,7 @@ from engine.reporters import (
     render_fingerprint,
     render_html,
     render_json,
+    render_junit,
     render_manifest_verify,
     render_markdown,
     render_terminal,
@@ -83,6 +84,8 @@ def _format_autopsy(report, fmt: str, *, verbose: bool = False, quiet: bool = Fa
     fmt = fmt.lower()
     if fmt == "json":
         return render_json(report)
+    if fmt == "junit":
+        return render_junit(report)
     if fmt == "markdown":
         return render_markdown(report)
     if fmt == "html":
@@ -169,7 +172,7 @@ def _add_common_flags(p: argparse.ArgumentParser, *, is_subparser: bool = False)
     p.add_argument(
         "--format",
         "-f",
-        choices=["terminal", "json", "markdown", "html"],
+        choices=["terminal", "json", "markdown", "html", "junit"],
         default=sup if is_subparser else "terminal",
         help="Report output format (default: terminal).",
     )
@@ -285,6 +288,8 @@ def main(argv: list[str] | None = None) -> int:
     redact = bool(args.redact)
     fmt = args.format or cfg.get("format", "terminal")
     output = args.output or cfg.get("output")
+    if fmt.lower() == "junit" and args.command not in {"compare", "demo"}:
+        parser.error("--format junit is only available for compare and demo")
 
     if args.command == "doctor":
         backends = detect_optional_backends()

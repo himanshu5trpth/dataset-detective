@@ -123,7 +123,8 @@ Supported flags:
 - `--max-psi FLOAT`, `--max-label-flips INT`, `--max-row-drop-pct FLOAT`: CI failure thresholds (exit code `1` when exceeded).
 - `--redact` / `--no-redact`: Mask cell and key samples by default (`--redact` ON); `--no-redact` opts in to raw values.
 - `--config FILE`: Load defaults from a JSON configuration file.
-- `--output FILE` (`-o`) and `--format {terminal,json,markdown,html}` (`-f`): Choose report destination and format.
+- `--output FILE` (`-o`) and `--format {terminal,json,markdown,html,junit}` (`-f`): Choose report destination and format.
+- Use `datadiff compare before.csv after.csv --max-psi 0.25 --format junit --output gates.xml` for CI. The XML contains gate outcomes and aggregate failure details only, even with `--no-redact`. Unrun or unknown gates are marked skipped. Exit codes are unchanged.
 - `--verbose` (`-v`), `--quiet` (`-q`), `--dry-run`, `--help` (`-h`), `--version`.
 
 ## Testing

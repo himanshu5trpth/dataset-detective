@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 from typing import Any
+from xml.etree import ElementTree as ET
 
 from .models import PROJECT_NAME, VERSION, AutopsyReport, DatasetFingerprint
 
@@ -150,6 +151,25 @@ def render_terminal(report: AutopsyReport, *, verbose: bool = False, quiet: bool
 
 def render_json(report: AutopsyReport) -> str:
     return json.dumps(report.to_dict(), indent=2) + "\n"
+
+
+def render_junit(report: AutopsyReport) -> str:
+    checks = report.gate_checks
+    suite = ET.Element(
+        "testsuite",
+        name="datadiff",
+        tests=str(len(checks)),
+        failures=str(sum(check.status == "FAIL" for check in checks)),
+        errors="0",
+        skipped=str(sum(check.status not in {"PASS", "FAIL"} for check in checks)),
+    )
+    for check in checks:
+        case = ET.SubElement(suite, "testcase", classname="datadiff.gates", name=check.name)
+        if check.status == "FAIL":
+            ET.SubElement(case, "failure", message=check.detail).text = check.detail
+        elif check.status != "PASS":
+            ET.SubElement(case, "skipped", message=check.status)
+    return ET.tostring(suite, encoding="unicode", xml_declaration=True) + "\n"
 
 
 def render_markdown(report: AutopsyReport) -> str:
